@@ -36,7 +36,6 @@ internal static class AppPaths
     public static readonly string InternalStatePath = Path.Combine(ActivityDirectory, "backend-state.json");
     public static readonly string MessageHistoryPath = Path.Combine(RootDirectory, "messages.json");
     public static readonly string SettingsPath = Path.Combine(RootDirectory, "settings.json");
-    public static readonly string AvatarKeyPath = Path.Combine(RootDirectory, "avatar-key.txt");
     public static readonly string UpdateFailureStatusPath = Path.Combine(RootDirectory, "update-failure.txt");
     public static readonly string OverlayHostStatePath = Path.Combine(RootDirectory, "overlay-host-state.json");
     public static readonly string OverlaySettingsPreviewPath = Path.Combine(RootDirectory, "overlay-settings-preview.json");
@@ -9355,6 +9354,8 @@ internal sealed class AvatarDatabaseClient
     private const int VrcxRemoteRandomPageCeiling = 1000;
     private const int DatabaseFullSearchPageLimit = 1000;
     private const string AvtrZipGatewayBaseUrl = "https://api.crecross.com/avatrzip/v1/";
+    // VRCNeph's own key for the gateway. It can only search and pick at random there.
+    private const string AvtrZipGatewayKey = "EHMUg84x1yicRTSl0tjaWu3RhT2cKlbFzYA3zPu6s4I";
     private const string PasDatabaseFileName = "pasavtrdb_pc.bin";
     private const string PasDatabasePrimaryUrl = "https://gist.githubusercontent.com/Prismic247/930d08f34c61e4282992cdb3afbafca0/raw/pasavtrdb.txt";
     private const string PasDatabaseBackupUrl = "https://prismic.net/vrc/pasavtrdb.txt";
@@ -11349,10 +11350,7 @@ internal sealed class AvatarDatabaseClient
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, relativeUrl);
-                var key = ReadAvatarGatewayKey();
-                if (key.Length > 0) request.Headers.Add("X-Avatar-Key", key);
-                using var response = await AvtrZipHttp.SendAsync(request, cancellationToken);
+                using var response = await AvtrZipHttp.GetAsync(relativeUrl, cancellationToken);
                 var body = await response.Content.ReadAsStringAsync();
                 if (response.IsSuccessStatusCode) return body;
                 if (attempt < 3 && IsTransientAvtrZipGatewayStatus(response.StatusCode))
@@ -11361,9 +11359,7 @@ internal sealed class AvatarDatabaseClient
                     continue;
                 }
                 if (response.StatusCode == HttpStatusCode.Unauthorized)
-                    throw new InvalidOperationException(key.Length > 0
-                        ? "The key in avatar-key.txt was not accepted by the AVTR.zip gateway."
-                        : "The AVTR.zip gateway needs a key. Put it into avatar-key.txt in Documents\\VRCNeph.");
+                    throw new InvalidOperationException("The AVTR.zip gateway no longer accepts this version of VRCNeph. Please update.");
                 throw new InvalidOperationException($"AVTR.zip gateway request failed ({(int)response.StatusCode}).");
             }
             catch (Exception ex) when (attempt < 3 && !cancellationToken.IsCancellationRequested && (ex is HttpRequestException or TaskCanceledException))
@@ -11373,22 +11369,6 @@ internal sealed class AvatarDatabaseClient
         }
 
         throw new InvalidOperationException("AVTR.zip gateway request could not be completed after retries.");
-    }
-
-    // The key belongs to the person, never to the source or a release. Read each time, so a new one counts at once.
-    private static string ReadAvatarGatewayKey()
-    {
-        try
-        {
-            var file = new FileInfo(AppPaths.AvatarKeyPath);
-            if (!file.Exists || file.Length > 512) return "";
-            var key = File.ReadAllText(file.FullName).Trim();
-            return key.Length is >= 16 and <= 128 && key.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? key : "";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return "";
-        }
     }
 
     private static bool IsTransientAvtrZipGatewayStatus(HttpStatusCode statusCode) =>
@@ -11719,6 +11699,7 @@ internal sealed class AvatarDatabaseClient
         };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("VRCNeph/1.0");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        client.DefaultRequestHeaders.Add("X-Avatar-Key", AvtrZipGatewayKey);
         return client;
     }
 

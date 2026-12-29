@@ -73,7 +73,6 @@ Documents\VRCNeph
 Important folders and files:
 
 - `groups\library.json` stores the main local avatar library.
-- `avatar-key.txt` holds your personal key for the AVTR.zip gateway: one line, only the key. Never share it or commit it.
 - `export\` stores exported JSON backups.
 - `Activity\` stores app-owned Activity history and encounter data.
 - `Activity\` also stores app-owned UI and synchronization state as JSON.
