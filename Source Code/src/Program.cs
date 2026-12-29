@@ -9354,6 +9354,8 @@ internal sealed class AvatarDatabaseClient
     private const int VrcxRemoteRandomPageCeiling = 1000;
     private const int DatabaseFullSearchPageLimit = 1000;
     private const string AvtrZipGatewayBaseUrl = "https://api.crecross.com/avatrzip/v1/";
+    // VRCNeph's own key for the gateway. It can only search and pick at random there.
+    private const string AvtrZipGatewayKey = "EHMUg84x1yicRTSl0tjaWu3RhT2cKlbFzYA3zPu6s4I";
     private const string PasDatabaseFileName = "pasavtrdb_pc.bin";
     private const string PasDatabasePrimaryUrl = "https://gist.githubusercontent.com/Prismic247/930d08f34c61e4282992cdb3afbafca0/raw/pasavtrdb.txt";
     private const string PasDatabaseBackupUrl = "https://prismic.net/vrc/pasavtrdb.txt";
@@ -11356,6 +11358,8 @@ internal sealed class AvatarDatabaseClient
                     await Task.Delay(AvtrZipRetryDelay(response, attempt), cancellationToken);
                     continue;
                 }
+                if (response.StatusCode == HttpStatusCode.Unauthorized)
+                    throw new InvalidOperationException("The AVTR.zip gateway no longer accepts this version of VRCNeph. Please update.");
                 throw new InvalidOperationException($"AVTR.zip gateway request failed ({(int)response.StatusCode}).");
             }
             catch (Exception ex) when (attempt < 3 && !cancellationToken.IsCancellationRequested && (ex is HttpRequestException or TaskCanceledException))
@@ -11687,13 +11691,15 @@ internal sealed class AvatarDatabaseClient
 
     private static HttpClient CreateAvtrZipHttpClient()
     {
-        var client = new HttpClient
+        // No redirects: the key must not travel to another address.
+        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
         {
             BaseAddress = new Uri(AvtrZipGatewayBaseUrl),
             Timeout = TimeSpan.FromSeconds(25)
         };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("VRCNeph/1.0");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        client.DefaultRequestHeaders.Add("X-Avatar-Key", AvtrZipGatewayKey);
         return client;
     }
 
